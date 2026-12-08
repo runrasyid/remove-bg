@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BG Remover — Local Rust Studio</title>
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span class="brand-title">BG Remover</span>
+          <span class="brand-tag">Local Rust</span>
+        </div>
+        <div id="model-status" class="status-pill status-loading" title="Status model ONNX lokal">
+          <span class="status-dot"></span>
+          <span id="model-status-text">Memeriksa model...</span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <button id="btn-undo" class="btn btn-icon" title="Undo (Ctrl+Z)" disabled>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          <span>Undo</span>
+        </button>
+        <button id="btn-redo" class="btn btn-icon" title="Redo (Ctrl+Y)" disabled>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg>
+          <span>Redo</span>
+        </button>
+        <div class="divider"></div>
+        <button id="btn-reset-mask" class="btn btn-ghost" title="Kembalikan mask ke hasil awal AI" disabled>
+          Reset Mask
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+        <button id="btn-upload" class="btn btn-secondary">Buka Gambar</button>
+        <button id="btn-export" class="btn btn-primary" disabled>Export</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <!-- Left Studio Sidebar -->
+      <aside class="sidebar">
+        <section class="panel-group">
+          <h2 class="panel-title">Alat Poles</h2>
+          <div class="tool-grid">
+            <button id="tool-restore" class="tool-btn active" data-tool="restore" title="Kembalikan bagian yang ikut terhapus (R)">
+              <span class="tool-indicator restore"></span>
+              <span>Restore</span>
+              <kbd>R</kbd>
+            </button>
+            <button id="tool-erase" class="tool-btn" data-tool="erase" title="Hapus sisa background (E)">
+              <span class="tool-indicator erase"></span>
+              <span>Erase</span>
+              <kbd>E</kbd>
+            </button>
+            <button id="tool-pan" class="tool-btn" data-tool="pan" title="Geser canvas (H atau tahan Space)">
+              <span class="tool-indicator pan"></span>
+              <span>Pan</span>
+              <kbd>H</kbd>
+            </button>
+          </div>
+        </section>
+
+        <section class="panel-group">
+          <h2 class="panel-title">Pengaturan Brush</h2>
+
+          <div class="control-row">
+            <div class="control-header">
+              <label for="brush-size">Ukuran</label>
+              <span id="brush-size-val" class="control-val">36 px</span>
+            </div>
+            <input id="brush-size" type="range" min="1" max="200" value="36" />
+            <div class="control-hint">Shortcut: <kbd>[</kbd> kecilkan &middot; <kbd>]</kbd> besarkan</div>
+          </div>
+
+          <div class="control-row">
+            <div class="control-header">
+              <label for="brush-softness">Softness / Feather</label>
+              <span id="brush-softness-val" class="control-val">30%</span>
+            </div>
+            <input id="brush-softness" type="range" min="0" max="100" value="30" />
+          </div>
+        </section>
+
+        <section class="panel-group">
+          <h2 class="panel-title">Latar Preview</h2>
+          <div class="bg-presets">
+            <button class="bg-swatch active" data-bg="checker" title="Transparan (Checkerboard)">
+              <span class="swatch-box swatch-checker"></span>
+            </button>
+            <button class="bg-swatch" data-bg="#111111" title="Hitam">
+              <span class="swatch-box" style="background:#111111"></span>
+            </button>
+            <button class="bg-swatch" data-bg="#ffffff" title="Putih">
+              <span class="swatch-box" style="background:#ffffff"></span>
+            </button>
+            <button class="bg-swatch" data-bg="#22c55e" title="Green Screen">
+              <span class="swatch-box" style="background:#22c55e"></span>
+            </button>
+            <label class="bg-swatch bg-custom" title="Warna Custom">
+              <input id="preview-bg-custom" type="color" value="#1e56a0" />
+              <span class="swatch-box swatch-rainbow"></span>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-group panel-info">
+          <h2 class="panel-title">Info Gambar</h2>
+          <dl class="meta-list">
+            <div><dt>File</dt><dd id="meta-filename">-</dd></div>
+            <div><dt>Dimensi</dt><dd id="meta-dims">-</dd></div>
+            <div><dt>Inferensi AI</dt><dd id="meta-time">-</dd></div>
+          </dl>
+        </section>
+      </aside>
+
+      <!-- Center Canvas Stage -->
+      <main id="stage" class="stage">
+        <!-- Empty Dropzone -->
+        <div id="dropzone" class="dropzone">
+          <div class="dropzone-card">
+            <div class="dropzone-icon">
+              <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6">
+                <rect x="3" y="3" width="18" height="18" rx="3"/>
+                <circle cx="8.5" cy="8.5" r="1.5"/>
+                <path d="M21 15l-5-5L5 21"/>
+              </svg>
+            </div>
+            <h1>Hapus Background Secara Lokal</h1>
+            <p>Tarik &amp; lepas gambar di sini, klik tombol di bawah, atau tempel langsung dengan <kbd>Ctrl+V</kbd>.</p>
+            <button id="btn-drop-upload" class="btn btn-primary btn-lg">Pilih Gambar</button>
+            <span class="dropzone-formats">Mendukung PNG, JPG, WebP &middot; 100% Offline (RMBG-1.4)</span>
+          </div>
+        </div>
+
+        <!-- Active Canvas -->
+        <canvas id="viewport" class="viewport hidden"></canvas>
+        <div id="brush-cursor" class="brush-cursor hidden"></div>
+
+        <!-- Floating Zoom Controls -->
+        <div id="zoom-bar" class="zoom-bar hidden">
+          <button id="btn-zoom-out" class="zoom-btn" title="Zoom Out (-)">&minus;</button>
+          <span id="zoom-val" class="zoom-val">100%</span>
+          <button id="btn-zoom-in" class="zoom-btn" title="Zoom In (+)">+</button>
+          <div class="zoom-sep"></div>
+          <button id="btn-zoom-fit" class="zoom-btn zoom-text" title="Fit to Screen (0)">Fit</button>
+          <button id="btn-zoom-100" class="zoom-btn zoom-text" title="Ukuran Asli (1)">100%</button>
+        </div>
+
+        <!-- Loading Overlay -->
+        <div id="loading-overlay" class="loading-overlay hidden">
+          <div class="spinner"></div>
+          <p id="loading-text">Memisahkan objek dengan RMBG-1.4...</p>
+        </div>
+
+        <!-- Toast Notification -->
+        <div id="toast" class="toast hidden"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div id="export-modal" class="modal-backdrop hidden">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="export-title">
+      <div class="modal-header">
+        <h2 id="export-title">Export Gambar</h2>
+        <button id="btn-close-export" class="modal-close" aria-label="Tutup">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Format File</label>
+          <div class="format-tabs">
+            <button class="format-tab active" data-format="png">PNG (Transparan)</button>
+            <button class="format-tab" data-format="webp">WebP</button>
+            <button class="format-tab" data-format="jpeg">JPG</button>
+          </div>
+        </div>
+
+        <div id="quality-group" class="form-group hidden">
+          <div class="control-header">
+            <label for="export-quality">Kualitas</label>
+            <span id="export-quality-val" class="control-val">92%</span>
+          </div>
+          <input id="export-quality" type="range" min="10" max="100" value="92" />
+        </div>
+
+        <div id="jpg-bg-group" class="form-group hidden">
+          <label>Warna Background (JPG)</label>
+          <div class="jpg-bg-row">
+            <input id="export-bg-color" type="color" value="#ffffff" />
+            <button class="color-chip" data-color="#ffffff" style="background:#ffffff" title="Putih"></button>
+            <button class="color-chip" data-color="#000000" style="background:#000000" title="Hitam"></button>
+            <button class="color-chip" data-color="#d91e18" style="background:#d91e18" title="Merah Pas Foto"></button>
+            <button class="color-chip" data-color="#1e56a0" style="background:#1e56a0" title="Biru Pas Foto"></button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="export-filename">Nama File</label>
+          <input id="export-filename" type="text" class="text-input" />
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-cancel-export" class="btn btn-secondary">Batal</button>
+        <button id="btn-confirm-export" class="btn btn-primary">Download</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/assets/app.js"></script>
+</body>
+</html>

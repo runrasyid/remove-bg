@@ -1,0 +1,14 @@
+# Folder hasil kompilasi Rust
+/target/
+
+# File model AI berukuran besar (tetap simpan .gitkeep)
+/models/*
+!/models/.gitkeep
+
+# Library biner sistem operasi (DLL)
+*.dll
+
+# File sistem & environment (opsional, untuk jaga-jaga)
+.env
+.DS_Store
+Thumbs.db
